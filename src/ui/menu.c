@@ -92,7 +92,7 @@ static int read_int(const char *prompt, int minimum, int maximum, int *out) {
     }
 }
 
-static int read_amount(const char *prompt, double *out) {
+static int read_amount(const char *prompt, Fixed *out) {
     char buffer[INPUT_SIZE];
 
     while (1) {
@@ -102,14 +102,13 @@ static int read_amount(const char *prompt, double *out) {
             return -1;
         }
 
-        char *end = NULL;
-        double value = strtod(buffer, &end);
-        if (end != buffer && *end == '\0' && validate_amount(value)) {
+        Fixed value = 0;
+        if (fixed_parse(buffer, &value) == 0 && value > 0) {
             *out = value;
             return 0;
         }
 
-        printf(" Invalid amount. Enter a positive number.\n");
+        printf(" Invalid amount. Enter a positive number (max 8 decimals).\n");
     }
 }
 
@@ -208,10 +207,10 @@ static void format_grouped(char *out, size_t size, const char *integer,
     out[pos] = '\0';
 }
 
-static void format_number(double value, int decimals, int trim_zeros,
+static void format_number(Fixed value, int decimals, int trim_zeros,
                           char *out, size_t size) {
     char raw[64];
-    snprintf(raw, sizeof(raw), "%.*f", decimals, value);
+    fixed_to_precision(value, decimals, raw, sizeof(raw));
 
     char *dot = strchr(raw, '.');
     char *fraction = NULL;
@@ -229,7 +228,7 @@ static void format_number(double value, int decimals, int trim_zeros,
     format_grouped(out, size, raw, fraction);
 }
 
-static void print_value(double value, const char *symbol) {
+static void print_value(Fixed value, const char *symbol) {
     char number[64];
 
     if (strcasecmp(symbol, "USD") == 0) {
@@ -247,11 +246,11 @@ static void print_value(double value, const char *symbol) {
     }
 }
 
-static void print_rate(double value, const char *symbol) {
+static void print_rate(Fixed value, const char *symbol) {
     if (strcasecmp(symbol, "USD") == 0 ||
         strcasecmp(symbol, "IDR") == 0 ||
         strcasecmp(symbol, "EUR") == 0) {
-        int decimals = (value > 0.0 && value < 0.01) ? 8 : 2;
+        int decimals = (value > 0 && value < FIXED_ONE / 100) ? 8 : 2;
         char number[64];
         format_number(value, decimals, 1, number, sizeof(number));
 
@@ -270,10 +269,14 @@ static void print_rate(double value, const char *symbol) {
 
 static void print_price_timestamps(const char *from_symbol, const Coin *from_coin,
                                    const char *to_symbol, const Coin *to_coin) {
+    char from_fiat[MAX_TIMESTAMP_LEN] = "";
+    char to_fiat[MAX_TIMESTAMP_LEN] = "";
     const char *from_updated = from_coin ? from_coin->last_updated
-                                         : market_get_fiat_updated(from_symbol);
+        : (market_get_fiat_updated(from_symbol, from_fiat, sizeof(from_fiat)) == 0
+               ? from_fiat : NULL);
     const char *to_updated = to_coin ? to_coin->last_updated
-                                     : market_get_fiat_updated(to_symbol);
+        : (market_get_fiat_updated(to_symbol, to_fiat, sizeof(to_fiat)) == 0
+               ? to_fiat : NULL);
     int printed = 0;
 
     if (from_updated && from_updated[0] != '\0') {
@@ -299,7 +302,7 @@ static void print_price_timestamps(const char *from_symbol, const Coin *from_coi
 }
 
 static int save_conversion(const char *from_symbol, const char *to_symbol,
-                           double amount, double exchange_rate, double result) {
+                           Fixed amount, Fixed exchange_rate, Fixed result) {
     Conversion conversion = {0};
     snprintf(conversion.from_symbol, sizeof(conversion.from_symbol), "%s", from_symbol);
     snprintf(conversion.to_symbol, sizeof(conversion.to_symbol), "%s", to_symbol);
@@ -376,7 +379,7 @@ static void run_converter(void) {
     int again = 1;
 
     while (again) {
-        double amount = 0.0;
+        Fixed amount = 0;
         display_converter_menu();
 
         if (read_symbol(" FROM currency (BTC/ETH/USDT/.../USD): ", from_symbol, sizeof(from_symbol)) != 0) {
@@ -389,8 +392,8 @@ static void run_converter(void) {
             return;
         }
 
-        double from_price = 0.0;
-        double to_price = 0.0;
+        Fixed from_price = 0;
+        Fixed to_price = 0;
 
         if (market_get_usd_price(from_symbol, &from_price) != 0) {
             s_api_status = API_STATUS_ERROR;
@@ -406,13 +409,19 @@ static void run_converter(void) {
             return;
         }
 
+        Coin from_data = {0};
+        Coin to_data = {0};
         const Coin *from_coin = NULL;
         const Coin *to_coin = NULL;
         if (market_find_coin(from_symbol) >= 0) {
-            from_coin = market_get_coin_by_symbol(from_symbol);
+            if (market_get_coin(from_symbol, &from_data) == 0) {
+                from_coin = &from_data;
+            }
         }
         if (market_find_coin(to_symbol) >= 0) {
-            to_coin = market_get_coin_by_symbol(to_symbol);
+            if (market_get_coin(to_symbol, &to_data) == 0) {
+                to_coin = &to_data;
+            }
         }
 
         if (strcasecmp(from_symbol, "USD") != 0 ||
@@ -420,8 +429,8 @@ static void run_converter(void) {
             s_api_status = API_STATUS_CONNECTED;
         }
 
-        double result = 0.0;
-        double rate = 0.0;
+        Fixed result = 0;
+        Fixed rate = 0;
         if (convert_calculate(amount, from_price, to_price, &result, &rate) != CRYPTEX_OK) {
             printf("\n Conversion failed: invalid amount or price.\n");
             ui_pause();
@@ -570,15 +579,14 @@ int run_cli(int argc, char **argv) {
         return 1;
     }
 
-    char *end = NULL;
-    double amount = strtod(argv[2], &end);
-    if (end == argv[2] || *end != '\0' || !validate_amount(amount)) {
+    Fixed amount = 0;
+    if (fixed_parse(argv[2], &amount) != 0 || amount <= 0) {
         fprintf(stderr, "Invalid amount: %s\n", argv[2]);
         return 1;
     }
 
-    double from_price = 0.0;
-    double to_price = 0.0;
+    Fixed from_price = 0;
+    Fixed to_price = 0;
     if (market_get_usd_price(from_symbol, &from_price) != 0) {
         fprintf(stderr, "Failed to fetch %s price. Check your connection.\n", from_symbol);
         return 1;
@@ -588,17 +596,23 @@ int run_cli(int argc, char **argv) {
         return 1;
     }
 
+    Coin from_data = {0};
+    Coin to_data = {0};
     const Coin *from_coin = NULL;
     const Coin *to_coin = NULL;
     if (market_find_coin(from_symbol) >= 0) {
-        from_coin = market_get_coin_by_symbol(from_symbol);
+        if (market_get_coin(from_symbol, &from_data) == 0) {
+            from_coin = &from_data;
+        }
     }
     if (market_find_coin(to_symbol) >= 0) {
-        to_coin = market_get_coin_by_symbol(to_symbol);
+        if (market_get_coin(to_symbol, &to_data) == 0) {
+            to_coin = &to_data;
+        }
     }
 
-    double result = 0.0;
-    double rate = 0.0;
+    Fixed result = 0;
+    Fixed rate = 0;
     if (convert_calculate(amount, from_price, to_price, &result, &rate) != CRYPTEX_OK) {
         fprintf(stderr, "Conversion failed: invalid amount or price.\n");
         return 1;

@@ -13,4 +13,11 @@ void api_client_cleanup(void);
  */
 char *api_get(const char *endpoint);
 
+/**
+ * Fetch several endpoints concurrently with libcurl multi.
+ * out_bodies must have room for count pointers; each entry is NULL on failure
+ * and owned by the caller. Returns CRYPTEX_OK only if all requests succeeded.
+ */
+CryptexStatus api_get_many(const char *const *endpoints, size_t count, char **out_bodies);
+
 #endif /* CRYPTEX_API_CLIENT_H */

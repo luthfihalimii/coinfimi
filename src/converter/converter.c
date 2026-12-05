@@ -1,20 +1,20 @@
 #include "converter.h"
-#include <math.h>
 
-static int is_valid_price(double price) {
-    return isfinite(price) && price > 0.0;
+static int is_valid_price(Fixed price) {
+    return price > 0 && price != FIXED_INVALID;
 }
 
-double convert_currency(double amount, double from_price, double to_price) {
-    if (!isfinite(amount) || amount <= 0.0 ||
+Fixed convert_currency(Fixed amount, Fixed from_price, Fixed to_price) {
+    if (amount <= 0 || amount == FIXED_INVALID ||
         !is_valid_price(from_price) || !is_valid_price(to_price)) {
-        return -1.0;
+        return FIXED_INVALID;
     }
-    return amount * (from_price / to_price);
+    return fixed_mul_div(amount, from_price, to_price);
 }
 
-CryptexStatus convert_calculate(double amount, double from_price, double to_price, double *out_result, double *out_rate) {
-    if (!isfinite(amount) || amount <= 0.0 ||
+CryptexStatus convert_calculate(Fixed amount, Fixed from_price, Fixed to_price,
+                                Fixed *out_result, Fixed *out_rate) {
+    if (amount <= 0 || amount == FIXED_INVALID ||
         !is_valid_price(from_price) || !is_valid_price(to_price)) {
         return CRYPTEX_ERR_INVALID_PARAM;
     }
@@ -22,7 +22,13 @@ CryptexStatus convert_calculate(double amount, double from_price, double to_pric
         return CRYPTEX_ERR_INVALID_PARAM;
     }
 
-    *out_rate = from_price / to_price;
-    *out_result = amount * (*out_rate);
+    Fixed rate = fixed_mul_div(FIXED_ONE, from_price, to_price);
+    Fixed result = convert_currency(amount, from_price, to_price);
+    if (rate == FIXED_INVALID || result == FIXED_INVALID) {
+        return CRYPTEX_ERR_CALCULATION;
+    }
+
+    *out_rate = rate;
+    *out_result = result;
     return CRYPTEX_OK;
 }

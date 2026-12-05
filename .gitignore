@@ -19,7 +19,15 @@ tests/bin/
 
 # Data runtime files (preserve directory via .gitkeep)
 data/*.csv
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.lock
+data/*.corrupt.*
 !data/.gitkeep
+
+# Local configuration
+.cryptexrc
 
 # Local project documents
 PRD.md

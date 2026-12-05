@@ -12,19 +12,17 @@ static int copy_field(char *dest, size_t dest_size, const char *src) {
     return 0;
 }
 
-static double quote_price(const cJSON *quotes, const char *currency) {
+static Fixed quote_price(const cJSON *quotes, const char *currency) {
     const cJSON *quote = cJSON_GetObjectItemCaseSensitive(quotes, currency);
     if (!cJSON_IsObject(quote)) {
-        return 0.0;
+        return FIXED_INVALID;
     }
-
     const cJSON *price = cJSON_GetObjectItemCaseSensitive(quote, "price");
-    if (!cJSON_IsNumber(price) || !isfinite(price->valuedouble) ||
-        price->valuedouble <= 0.0) {
-        return 0.0;
+    if (!cJSON_IsNumber(price)) {
+        return FIXED_INVALID;
     }
-
-    return price->valuedouble;
+    Fixed value = fixed_from_double(price->valuedouble);
+    return (value > 0) ? value : FIXED_INVALID;
 }
 
 int parse_coin_data(const char *json_str, const char *currency, Coin *coin) {
@@ -56,8 +54,11 @@ int parse_coin_data(const char *json_str, const char *currency, Coin *coin) {
     }
 
     const cJSON *price = cJSON_GetObjectItemCaseSensitive(quote, "price");
-    if (!cJSON_IsNumber(price) || !isfinite(price->valuedouble) ||
-        price->valuedouble <= 0.0) {
+    if (!cJSON_IsNumber(price)) {
+        goto done;
+    }
+    coin->price_usd = fixed_from_double(price->valuedouble);
+    if (coin->price_usd <= 0) {
         goto done;
     }
 
@@ -67,9 +68,14 @@ int parse_coin_data(const char *json_str, const char *currency, Coin *coin) {
         goto done;
     }
 
-    coin->price_usd = price->valuedouble;
     coin->price_idr = quote_price(quotes, "IDR");
     coin->price_eur = quote_price(quotes, "EUR");
+    if (coin->price_idr == FIXED_INVALID) {
+        coin->price_idr = 0;
+    }
+    if (coin->price_eur == FIXED_INVALID) {
+        coin->price_eur = 0;
+    }
 
     const cJSON *change = cJSON_GetObjectItemCaseSensitive(quote, "percent_change_24h");
     if (cJSON_IsNumber(change) && isfinite(change->valuedouble)) {

@@ -18,7 +18,7 @@ static void test_parse_valid(void) {
     assert(strcmp(coin.id, "btc-bitcoin") == 0);
     assert(strcmp(coin.name, "Bitcoin") == 0);
     assert(strcmp(coin.symbol, "BTC") == 0);
-    assert(coin.price_usd > 0.0);
+    assert(coin.price_usd > 0);
     assert(coin.percent_change_24h < 0.0);
     assert(coin.market_cap > 0.0);
     assert(strcmp(coin.last_updated, "2026-11-04T04:00:16Z") == 0);
@@ -71,8 +71,8 @@ static void test_parse_optional_fields(void) {
     assert(parse_coin_data(json, "USD", &coin) == 0);
     assert(coin.percent_change_24h == 0.0);
     assert(coin.market_cap == 0.0);
-    assert(coin.price_idr == 0.0);
-    assert(coin.price_eur == 0.0);
+    assert(coin.price_idr == 0);
+    assert(coin.price_eur == 0);
     assert(coin.last_updated[0] == '\0');
 }
 
@@ -87,9 +87,9 @@ static void test_parse_multi_fiat_quotes(void) {
 
     memset(&coin, 0, sizeof(coin));
     assert(parse_coin_data(json, "USD", &coin) == 0);
-    assert(coin.price_usd == 100.0);
-    assert(coin.price_idr == 1600000.0);
-    assert(coin.price_eur == 90.0);
+    assert(coin.price_usd == 100 * FIXED_SCALE);
+    assert(coin.price_idr == 1600000 * FIXED_SCALE);
+    assert(coin.price_eur == 90 * FIXED_SCALE);
 }
 
 static void test_parse_rejects_null(void) {

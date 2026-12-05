@@ -3,15 +3,12 @@
 
 #include "cryptex.h"
 
-/**
- * Basic conversion function matching ARCHITECTURE.md spec.
- * Returns -1.0 on invalid input.
- */
-double convert_currency(double amount, double from_price, double to_price);
+/* Fixed-point conversion: amount * from_price / to_price.
+ * Returns FIXED_INVALID on invalid input or overflow. */
+Fixed convert_currency(Fixed amount, Fixed from_price, Fixed to_price);
 
-/**
- * Robust status-based conversion calculation.
- */
-CryptexStatus convert_calculate(double amount, double from_price, double to_price, double *out_result, double *out_rate);
+/* Status-based conversion; also returns the exchange rate (from_price / to_price). */
+CryptexStatus convert_calculate(Fixed amount, Fixed from_price, Fixed to_price,
+                                Fixed *out_result, Fixed *out_rate);
 
 #endif /* CRYPTEX_CONVERTER_H */

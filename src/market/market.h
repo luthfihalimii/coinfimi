@@ -10,8 +10,11 @@ int market_find_coin(const char *symbol);
 int market_refresh(void);
 
 const CoinInfo *market_get_registry(size_t *out_count);
-const Coin *market_get_coin_by_symbol(const char *symbol);
-int market_get_usd_price(const char *symbol, double *out_price);
-const char *market_get_fiat_updated(const char *symbol);
+
+/* Copies the cached coin under lock callers get a stable snapshot. */
+int market_get_coin(const char *symbol, Coin *out_coin);
+int market_get_usd_price(const char *symbol, Fixed *out_price);
+/* Copies the fiat update timestamp into out under lock; returns -1 for non-fiat. */
+int market_get_fiat_updated(const char *symbol, char *out, size_t size);
 
 #endif /* CRYPTEX_MARKET_H */

@@ -1,5 +1,4 @@
 #include <assert.h>
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,32 +20,34 @@ static void test_api_get_not_found(void) {
 }
 
 static void test_market_fiat_rates(void) {
-    double usd_price = 0.0;
-    double idr_price = 0.0;
-    double eur_price = 0.0;
+    Fixed usd_price = 0;
+    Fixed idr_price = 0;
+    Fixed eur_price = 0;
 
     assert(market_get_usd_price("USD", &usd_price) == 0);
-    assert(fabs(usd_price - 1.0) < 1e-12);
+    assert(usd_price == FIXED_ONE);
 
     assert(market_get_usd_price("IDR", &idr_price) == 0);
-    assert(idr_price > 0.0 && idr_price < 0.01);
+    assert(idr_price > 0 && idr_price < FIXED_ONE / 100);
 
     assert(market_get_usd_price("EUR", &eur_price) == 0);
-    assert(eur_price > 0.5 && eur_price < 2.0);
+    assert(eur_price > FIXED_ONE / 2 && eur_price < 2 * FIXED_ONE);
 
-    const char *idr_updated = market_get_fiat_updated("IDR");
-    assert(idr_updated != NULL && idr_updated[0] != '\0');
-    const char *eur_updated = market_get_fiat_updated("EUR");
-    assert(eur_updated != NULL && eur_updated[0] != '\0');
-    assert(market_get_fiat_updated("USD") == NULL);
+    char idr_updated[MAX_TIMESTAMP_LEN] = "";
+    char eur_updated[MAX_TIMESTAMP_LEN] = "";
+    assert(market_get_fiat_updated("IDR", idr_updated, sizeof(idr_updated)) == 0);
+    assert(idr_updated[0] != '\0');
+    assert(market_get_fiat_updated("EUR", eur_updated, sizeof(eur_updated)) == 0);
+    assert(eur_updated[0] != '\0');
+    assert(market_get_fiat_updated("USD", idr_updated, sizeof(idr_updated)) == -1);
 
-    double result = 0.0;
-    double rate = 0.0;
-    assert(convert_calculate(1.0, 1.0, idr_price, &result, &rate) == CRYPTEX_OK);
-    assert(result > 1000.0);
+    Fixed result = 0;
+    Fixed rate = 0;
+    assert(convert_calculate(FIXED_ONE, FIXED_ONE, idr_price, &result, &rate) == CRYPTEX_OK);
+    assert(result > 1000 * FIXED_SCALE);
 
-    assert(convert_calculate(100000.0, idr_price, 1.0, &result, &rate) == CRYPTEX_OK);
-    assert(result > 0.0 && result < 100000.0);
+    assert(convert_calculate(100000 * FIXED_SCALE, idr_price, FIXED_ONE, &result, &rate) == CRYPTEX_OK);
+    assert(result > 0 && result < 100000 * FIXED_SCALE);
 }
 
 static void test_api_get_connection_failure(void) {
@@ -63,28 +64,30 @@ static void test_api_get_connection_failure(void) {
 }
 
 static void test_market_fetch_coin(void) {
-    const Coin *coin = market_get_coin_by_symbol("BTC");
-    assert(coin != NULL);
-    assert(strcmp(coin->symbol, "BTC") == 0);
-    assert(coin->price_usd > 0.0);
-    assert(coin->last_updated[0] != '\0');
+    Coin coin;
+    memset(&coin, 0, sizeof(coin));
+    assert(market_get_coin("BTC", &coin) == 0);
+    assert(strcmp(coin.symbol, "BTC") == 0);
+    assert(coin.price_usd > 0);
+    assert(coin.last_updated[0] != '\0');
 }
 
 static void test_market_conversion(void) {
-    const Coin *btc = market_get_coin_by_symbol("BTC");
-    const Coin *eth = market_get_coin_by_symbol("ETH");
-    assert(btc != NULL);
-    assert(eth != NULL);
+    Coin btc;
+    Coin eth;
+    memset(&btc, 0, sizeof(btc));
+    memset(&eth, 0, sizeof(eth));
+    assert(market_get_coin("BTC", &btc) == 0);
+    assert(market_get_coin("ETH", &eth) == 0);
 
-    double result = 0.0;
-    double rate = 0.0;
+    Fixed result = 0;
+    Fixed rate = 0;
 
-    assert(convert_calculate(0.5, btc->price_usd, eth->price_usd, &result, &rate) == CRYPTEX_OK);
-    assert(result > 0.0);
-    assert(fabs(result - (0.5 * btc->price_usd / eth->price_usd)) < 1e-9);
+    assert(convert_calculate(FIXED_SCALE / 2, btc.price_usd, eth.price_usd, &result, &rate) == CRYPTEX_OK);
+    assert(result == fixed_mul_div(FIXED_SCALE / 2, btc.price_usd, eth.price_usd));
 
-    assert(convert_calculate(0.5, btc->price_usd, 1.0, &result, &rate) == CRYPTEX_OK);
-    assert(fabs(result - (0.5 * btc->price_usd)) < 1e-9);
+    assert(convert_calculate(FIXED_SCALE / 2, btc.price_usd, FIXED_ONE, &result, &rate) == CRYPTEX_OK);
+    assert(result == fixed_mul_div(FIXED_SCALE / 2, btc.price_usd, FIXED_ONE));
 }
 
 int main(void) {

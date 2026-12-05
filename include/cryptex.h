@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdbool.h>
+#include "fixed.h"
 
 #define CRYPTEX_VERSION "1.0.0"
 #define CRYPTEX_APP_NAME "CRYPTEX"
@@ -36,9 +37,9 @@ typedef struct {
     char id[MAX_ID_LEN];
     char name[MAX_NAME_LEN];
     char symbol[MAX_SYMBOL_LEN];
-    double price_usd;
-    double price_idr;
-    double price_eur;
+    Fixed price_usd;
+    Fixed price_idr;
+    Fixed price_eur;
     double percent_change_24h;
     double market_cap;
     char last_updated[MAX_TIMESTAMP_LEN];
@@ -47,9 +48,9 @@ typedef struct {
 typedef struct {
     char from_symbol[MAX_SYMBOL_LEN];
     char to_symbol[MAX_SYMBOL_LEN];
-    double amount;
-    double exchange_rate;
-    double result;
+    Fixed amount;
+    Fixed exchange_rate;
+    Fixed result;
     char timestamp[MAX_TIMESTAMP_LEN];
 } Conversion;
 
